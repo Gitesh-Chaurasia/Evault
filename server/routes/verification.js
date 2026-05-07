@@ -100,16 +100,22 @@ router.post('/request/:documentId', auth, async (req, res) => {
 // Get pending verification requests for verifiers
 router.get('/pending', adminAuth, async (req, res) => {
   try {
-    const pendingRequests = await VerificationRequest.find({
-      'assignedVerifiers.verifierId': req.user._id,
-      'assignedVerifiers.verdict': 'pending',
+    let query = {
       status: { $in: ['assigned', 'in_review'] }
-    })
-    .populate('documentId', 'documentName documentType metadata')
-    .populate('userId', 'fullName did')
-    .sort({ createdAt: -1 });
+    };
 
-    res.json({ pendingRequests });
+    // If user is verifier (not admin), only show their assigned requests
+    if (req.user.isVerifier && !req.user.isAdmin) {
+      query['assignedVerifiers.verifierId'] = req.user._id;
+      query['assignedVerifiers.verdict'] = 'pending';
+    }
+
+    const pendingRequests = await VerificationRequest.find(query)
+      .populate('documentId', 'documentName documentType metadata fileUrl')
+      .populate('userId', 'fullName did')
+      .sort({ createdAt: -1 });
+
+    res.json({ requests: pendingRequests });
   } catch (error) {
     res.status(500).json({ message: 'Failed to fetch pending requests', error: error.message });
   }
@@ -136,18 +142,27 @@ router.post('/verdict/:requestId', adminAuth, async (req, res) => {
       v => v.verifierId.toString() === req.user._id.toString()
     );
 
-    if (!verifierEntry) {
-      return res.status(403).json({ message: 'You are not assigned to this verification request' });
+    // Admins can override; verifiers must be assigned
+    if (!req.user.isAdmin) {
+      if (!verifierEntry) {
+        return res.status(403).json({ message: 'You are not assigned to this verification request' });
+      }
+      if (verifierEntry.verdict !== 'pending') {
+        return res.status(400).json({ message: 'You have already submitted a verdict for this request' });
+      }
+      // Update verifier's verdict
+      verifierEntry.verdict = verdict;
+      verifierEntry.reviewedAt = new Date();
+      verifierEntry.notes = notes || '';
+    } else {
+      // Admin override: mark first pending verifier as admin's decision
+      const pendingEntry = verificationRequest.assignedVerifiers.find(v => v.verdict === 'pending');
+      if (pendingEntry) {
+        pendingEntry.verdict = verdict;
+        pendingEntry.reviewedAt = new Date();
+        pendingEntry.notes = notes || '';
+      }
     }
-
-    if (verifierEntry.verdict !== 'pending') {
-      return res.status(400).json({ message: 'You have already submitted a verdict for this request' });
-    }
-
-    // Update verifier's verdict
-    verifierEntry.verdict = verdict;
-    verifierEntry.reviewedAt = new Date();
-    verifierEntry.notes = notes || '';
 
     // Update consensus counts
     if (verdict === 'approved') {
@@ -156,18 +171,25 @@ router.post('/verdict/:requestId', adminAuth, async (req, res) => {
       verificationRequest.consensus.rejections += 1;
     }
 
-    // Check if consensus is reached (simple majority)
+    // Admin verdict is final - immediately resolve
+    const isAdmin = req.user.isAdmin;
     const totalVerdicts = verificationRequest.consensus.approvals + verificationRequest.consensus.rejections;
     const requiredApprovals = Math.ceil(verificationRequest.consensus.totalVerifiers / 2);
+    const consensusReached = isAdmin || verificationRequest.consensus.approvals >= requiredApprovals ||
+      (totalVerdicts === verificationRequest.consensus.totalVerifiers);
 
-    if (verificationRequest.consensus.approvals >= requiredApprovals) {
+    if (consensusReached) {
+      const finalStatus = (isAdmin && verdict === 'rejected') ||
+        (!isAdmin && verificationRequest.consensus.approvals < requiredApprovals)
+        ? 'rejected' : 'verified';
+
       verificationRequest.consensus.consensusReached = true;
-      verificationRequest.status = 'verified';
+      verificationRequest.status = finalStatus;
       verificationRequest.completedAt = new Date();
 
-      // Update document status to verified
+      // Update document status
       await Document.findByIdAndUpdate(verificationRequest.documentId, {
-        status: 'verified',
+        status: finalStatus,
         verificationDetails: {
           verifiedBy: req.user._id,
           verifierName: req.user.fullName,
@@ -176,15 +198,19 @@ router.post('/verdict/:requestId', adminAuth, async (req, res) => {
         }
       });
 
-      // Add to blockchain ledger
-      await addToBlockchain(verificationRequest, 'verified');
+      // Add to blockchain ledger (best effort - don't fail if this errors)
+      try {
+        await addToBlockchain(verificationRequest, finalStatus);
+      } catch (bcErr) {
+        console.error('Blockchain logging failed (non-critical):', bcErr.message);
+      }
 
-      // Log successful verification
+      // Log verification result
       await AccessHistory.create({
         historyId: generateRandomToken(),
         userId: verificationRequest.userId,
         did: verificationRequest.did,
-        action: 'document_verified',
+        action: finalStatus === 'verified' ? 'document_verified' : 'document_rejected',
         actor: {
           type: 'admin',
           actorId: req.user._id.toString(),
@@ -193,44 +219,23 @@ router.post('/verdict/:requestId', adminAuth, async (req, res) => {
         resource: {
           resourceType: 'document',
           resourceId: verificationRequest.documentId.toString(),
-          resourceName: 'Verified Document'
+          resourceName: finalStatus === 'verified' ? 'Verified Document' : 'Rejected Document'
         },
-        result: 'success'
+        result: finalStatus === 'verified' ? 'success' : 'failure'
       });
 
-    } else if (totalVerdicts === verificationRequest.consensus.totalVerifiers) {
-      // All verifiers have voted but no consensus
-      verificationRequest.consensus.consensusReached = true;
-      verificationRequest.status = 'rejected';
-      verificationRequest.completedAt = new Date();
-
-      // Update document status to rejected
-      await Document.findByIdAndUpdate(verificationRequest.documentId, {
-        status: 'rejected'
+      // Remove from pending list immediately
+      res.json({
+        message: `Document ${finalStatus === 'verified' ? 'approved' : 'rejected'} successfully`,
+        status: finalStatus,
+        resolved: true
       });
-
-      // Log rejection
-      await AccessHistory.create({
-        historyId: generateRandomToken(),
-        userId: verificationRequest.userId,
-        did: verificationRequest.did,
-        action: 'document_rejected',
-        actor: {
-          type: 'admin',
-          actorId: req.user._id.toString(),
-          actorName: req.user.fullName
-        },
-        resource: {
-          resourceType: 'document',
-          resourceId: verificationRequest.documentId.toString(),
-          resourceName: 'Rejected Document'
-        },
-        result: 'failure'
-      });
-    } else {
-      verificationRequest.status = 'in_review';
+      await verificationRequest.save();
+      return;
     }
 
+    // Consensus not yet reached (regular verifier path)
+    verificationRequest.status = 'in_review';
     await verificationRequest.save();
 
     // Notify user about the verdict
@@ -248,7 +253,8 @@ router.post('/verdict/:requestId', adminAuth, async (req, res) => {
       consensus: verificationRequest.consensus
     });
   } catch (error) {
-    console.error('Verdict submission error:', error);
+    console.error('Verdict submission error:', error.message);
+    console.error('Full error:', error);
     res.status(500).json({ message: 'Failed to submit verdict', error: error.message });
   }
 });

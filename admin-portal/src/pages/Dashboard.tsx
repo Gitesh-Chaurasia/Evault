@@ -8,6 +8,7 @@ interface VerificationRequest {
   documentType: string;
   status: string;
   userId: { fullName: string; did: string };
+  documentId: { documentName: string; documentType: string; fileUrl: string } | null;
   createdAt: string;
   verdicts: Array<{
     verifierId: string;
@@ -49,10 +50,9 @@ const Dashboard: React.FC = () => {
 
   const submitVerdict = async (requestId: string) => {
     try {
-      await api.post('/verification/verdict', {
-        requestId,
-        verdict,
-        comments
+      await api.post(`/verification/verdict/${requestId}`, {
+        verdict: verdict === 'approve' ? 'approved' : 'rejected',
+        notes: comments
       });
       alert('Verdict submitted successfully');
       setSelectedRequest(null);
@@ -80,6 +80,19 @@ const Dashboard: React.FC = () => {
               <p><strong>DID:</strong> {req.userId?.did || 'Unknown'}</p>
               <p><strong>Document:</strong> {req.documentType}</p>
               <p><strong>Submitted:</strong> {new Date(req.createdAt).toLocaleString()}</p>
+              {req.documentId?.fileUrl && (
+                <p>
+                  <strong>File:</strong>{' '}
+                  <a 
+                    href={`http://localhost:5000${req.documentId.fileUrl}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={styles.fileLink}
+                  >
+                    View Document
+                  </a>
+                </p>
+              )}
               
               {selectedRequest === req._id ? (
                 <div style={styles.verdictForm}>
@@ -328,6 +341,11 @@ const styles: Record<string, React.CSSProperties> = {
     padding: '0.25rem 0.75rem',
     borderRadius: '12px',
     fontSize: '0.85rem',
+  },
+  fileLink: {
+    color: '#2980b9',
+    textDecoration: 'underline',
+    fontWeight: 'bold',
   },
   actionBtn: {
     backgroundColor: '#c0392b',

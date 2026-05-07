@@ -4,7 +4,9 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 const Document = require('../models/Document');
+const VerificationRequest = require('../models/VerificationRequest');
 const AccessHistory = require('../models/AccessHistory');
+const User = require('../models/User');
 const { auth } = require('../middleware/auth');
 const { encrypt, hashDocument, generateRandomToken } = require('../utils/encryption');
 
@@ -76,12 +78,13 @@ router.post('/upload', auth, upload.single('document'), async (req, res) => {
     const documentHash = hashDocument(fileBuffer);
 
     // Create document record
+    const relativePath = `/uploads/${path.basename(req.file.path)}`;
     const document = new Document({
       userId: req.user._id,
       did: req.user.did,
       documentType,
       documentName,
-      fileUrl: req.file.path,
+      fileUrl: relativePath,
       encryptedData: encrypted.encryptedData,
       encryptionKey: encrypted.iv,
       documentHash,
@@ -178,10 +181,35 @@ router.post('/request-verification/:documentId', auth, async (req, res) => {
       return res.status(404).json({ message: 'Document not found or already verified' });
     }
 
-    // Update document status to indicate verification requested
-    // Note: Actual verification process is handled by the verification route
-    document.status = 'pending';
-    await document.save();
+    // Generate unique request ID
+    const requestId = `VR-${Date.now()}-${generateRandomToken(8)}`;
+
+    // Get random verifiers (simulating blockchain distribution)
+    const verifiers = await User.aggregate([
+      { $match: { isVerifier: true } },
+      { $sample: { size: 3 } }
+    ]);
+
+    // Create verification request
+    const verificationRequest = new VerificationRequest({
+      requestId,
+      userId: req.user._id,
+      did: req.user.did,
+      documentId: document._id,
+      documentType: document.documentType,
+      status: 'assigned',
+      assignedVerifiers: verifiers.map(v => ({
+        verifierId: v._id,
+        verdict: 'pending'
+      })),
+      consensus: {
+        required: Math.ceil(verifiers.length / 2),
+        approvals: 0,
+        rejections: 0
+      }
+    });
+
+    await verificationRequest.save();
 
     // Log verification request
     await AccessHistory.create({
@@ -211,6 +239,7 @@ router.post('/request-verification/:documentId', auth, async (req, res) => {
       }
     });
   } catch (error) {
+    console.error('Verification request error:', error);
     res.status(500).json({ message: 'Failed to request verification', error: error.message });
   }
 });
