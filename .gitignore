@@ -1,0 +1,8 @@
+.env
+node_modules/
+**pycache**/
+*.pyc
+venv/
+.venv/
+uploads/
+vault.db
