@@ -75,8 +75,14 @@ const Login: React.FC = () => {
         </form>
         
         <div style={styles.credentials}>
-          <p style={styles.credText}><strong>Admin:</strong> admin@digitalvault.com / admin123</p>
-          <p style={styles.credText}><strong>Verifier:</strong> verifier@digitalvault.com / verifier123</p>
+          <p style={styles.credText}><strong>Super Admin:</strong> admin@digitalvault.com / admin123</p>
+          <p style={styles.credText}><strong>Verifier Pool</strong> (password: verifier123)</p>
+          <p style={styles.credText}>admin1@digitalvault.com</p>
+          <p style={styles.credText}>admin2@digitalvault.com</p>
+          <p style={styles.credText}>verifier3@digitalvault.com</p>
+          <p style={styles.credText}>verifier4@digitalvault.com</p>
+          <p style={styles.credText}>verifier5@digitalvault.com</p>
+          <p style={styles.credText}>verifier6@digitalvault.com</p>
         </div>
       </div>
     </div>

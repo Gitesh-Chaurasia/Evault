@@ -10,6 +10,10 @@ interface VerificationRequest {
   userId: { fullName: string; did: string };
   documentId: { documentName: string; documentType: string; fileUrl: string } | null;
   createdAt: string;
+  assignedVerifiers: Array<{
+    verifierId: { fullName: string; email: string } | null;
+    verdict: string;
+  }>;
   verdicts: Array<{
     verifierId: string;
     verdict: string;
@@ -79,6 +83,7 @@ const Dashboard: React.FC = () => {
               <p><strong>User:</strong> {req.userId?.fullName || 'Unknown'}</p>
               <p><strong>DID:</strong> {req.userId?.did || 'Unknown'}</p>
               <p><strong>Document:</strong> {req.documentType}</p>
+              <p><strong>Assigned to:</strong> {req.assignedVerifiers?.[0]?.verifierId?.fullName || 'Unassigned'}</p>
               <p><strong>Submitted:</strong> {new Date(req.createdAt).toLocaleString()}</p>
               {req.documentId?.fileUrl && (
                 <p>
@@ -176,7 +181,7 @@ const Dashboard: React.FC = () => {
         <div style={styles.navContent}>
           <h1 style={styles.navTitle}>🔐 Admin Portal</h1>
           <div style={styles.navLinks}>
-            <span style={styles.userName}>{user?.fullName}</span>
+            <span style={styles.userName}>{user?.fullName} ({user?.isAdmin ? 'Admin' : 'Verifier'})</span>
             <button onClick={logout} style={styles.logoutBtn}>Logout</button>
           </div>
         </div>

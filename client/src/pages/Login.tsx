@@ -4,14 +4,16 @@ import { useAuth } from '../contexts/AuthContext';
 import api from '../services/api';
 
 const Login: React.FC = () => {
+  const [loginMethod, setLoginMethod] = useState<'email' | 'mobile'>('email');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [mobileNumber, setMobileNumber] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setLoading(true);
@@ -19,10 +21,10 @@ const Login: React.FC = () => {
     try {
       const response = await api.post('/auth/login', { email, password });
       
-      if (response.data.requires2FA) {
-        // Store temp token for 2FA
+      if (response.data.requiresOTP) {
         localStorage.setItem('tempToken', response.data.tempToken);
-        navigate('/verify-2fa');
+        localStorage.setItem('otpMobile', response.data.mobileNumber || '');
+        navigate('/verify-otp');
       } else {
         login(response.data.token, response.data.user);
         navigate('/vault');
@@ -34,39 +36,102 @@ const Login: React.FC = () => {
     }
   };
 
+  const handleMobileLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+
+    try {
+      const response = await api.post('/auth/login-mobile', { mobileNumber });
+      
+      localStorage.setItem('tempToken', response.data.tempToken);
+      localStorage.setItem('otpMobile', response.data.mobileNumber || '');
+      navigate('/verify-otp');
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'Failed to send OTP');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div style={styles.container}>
       <div style={styles.formContainer}>
         <h2 style={styles.title}>Login to Your Vault</h2>
         {error && <div style={styles.error}>{error}</div>}
-        
-        <form onSubmit={handleSubmit} style={styles.form}>
-          <div style={styles.formGroup}>
-            <label style={styles.label}>Email</label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              style={styles.input}
-              required
-            />
-          </div>
-          
-          <div style={styles.formGroup}>
-            <label style={styles.label}>Password</label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              style={styles.input}
-              required
-            />
-          </div>
-          
-          <button type="submit" style={styles.button} disabled={loading}>
-            {loading ? 'Logging in...' : 'Login'}
+
+        {/* Login Method Tabs */}
+        <div style={styles.tabContainer}>
+          <button
+            style={{
+              ...styles.tab,
+              ...(loginMethod === 'email' ? styles.activeTab : {}),
+            }}
+            onClick={() => setLoginMethod('email')}
+          >
+            Email + Password
           </button>
-        </form>
+          <button
+            style={{
+              ...styles.tab,
+              ...(loginMethod === 'mobile' ? styles.activeTab : {}),
+            }}
+            onClick={() => setLoginMethod('mobile')}
+          >
+            Mobile + OTP
+          </button>
+        </div>
+        
+        {loginMethod === 'email' ? (
+          <form onSubmit={handleEmailLogin} style={styles.form}>
+            <div style={styles.formGroup}>
+              <label style={styles.label}>Email</label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                style={styles.input}
+                placeholder="you@example.com"
+                required
+              />
+            </div>
+            
+            <div style={styles.formGroup}>
+              <label style={styles.label}>Password</label>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                style={styles.input}
+                placeholder="Enter your password"
+                required
+              />
+            </div>
+            
+            <button type="submit" style={styles.button} disabled={loading}>
+              {loading ? 'Logging in...' : 'Continue'}
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={handleMobileLogin} style={styles.form}>
+            <div style={styles.formGroup}>
+              <label style={styles.label}>Mobile Number</label>
+              <input
+                type="tel"
+                value={mobileNumber}
+                onChange={(e) => setMobileNumber(e.target.value.replace(/\D/g, ''))}
+                style={styles.input}
+                placeholder="8934996511"
+                maxLength={10}
+                required
+              />
+            </div>
+            
+            <button type="submit" style={styles.button} disabled={loading || mobileNumber.length !== 10}>
+              {loading ? 'Sending OTP...' : 'Send OTP'}
+            </button>
+          </form>
+        )}
         
         <p style={styles.linkText}>
           Don't have a vault? <Link to="/register" style={styles.link}>Create one</Link>
@@ -95,8 +160,29 @@ const styles = {
   },
   title: {
     textAlign: 'center' as const,
-    marginBottom: '2rem',
+    marginBottom: '1.5rem',
     color: '#333',
+  },
+  tabContainer: {
+    display: 'flex',
+    marginBottom: '1.5rem',
+    borderRadius: '8px',
+    overflow: 'hidden',
+    border: '1px solid #ddd',
+  },
+  tab: {
+    flex: 1,
+    padding: '0.75rem',
+    border: 'none',
+    backgroundColor: '#f5f5f5',
+    cursor: 'pointer',
+    fontWeight: 'bold',
+    color: '#666',
+    fontSize: '0.9rem',
+  },
+  activeTab: {
+    backgroundColor: '#667eea',
+    color: '#fff',
   },
   form: {
     display: 'flex',

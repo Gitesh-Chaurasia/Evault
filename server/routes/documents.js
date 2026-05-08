@@ -184,10 +184,10 @@ router.post('/request-verification/:documentId', auth, async (req, res) => {
     // Generate unique request ID
     const requestId = `VR-${Date.now()}-${generateRandomToken(8)}`;
 
-    // Get random verifiers (simulating blockchain distribution)
+    // Get 2 random verifiers (blockchain-style distributed verification)
     const verifiers = await User.aggregate([
       { $match: { isVerifier: true } },
-      { $sample: { size: 3 } }
+      { $sample: { size: 2 } }
     ]);
 
     // Create verification request
@@ -203,9 +203,10 @@ router.post('/request-verification/:documentId', auth, async (req, res) => {
         verdict: 'pending'
       })),
       consensus: {
-        required: Math.ceil(verifiers.length / 2),
+        totalVerifiers: verifiers.length,
         approvals: 0,
-        rejections: 0
+        rejections: 0,
+        consensusReached: false
       }
     });
 

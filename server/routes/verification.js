@@ -26,8 +26,8 @@ router.post('/request/:documentId', auth, async (req, res) => {
     // Generate unique request ID
     const requestId = `VR-${Date.now()}-${generateRandomToken(8)}`;
 
-    // Get random verifiers (simulating blockchain distribution)
-    const verifiers = await getRandomVerifiers(3); // Get 3 random verifiers
+    // Get 2 random verifiers (blockchain-style distributed verification)
+    const verifiers = await getRandomVerifiers(2);
 
     const verificationRequest = new VerificationRequest({
       requestId,
@@ -104,15 +104,20 @@ router.get('/pending', adminAuth, async (req, res) => {
       status: { $in: ['assigned', 'in_review'] }
     };
 
-    // If user is verifier (not admin), only show their assigned requests
+    // If user is verifier (not admin), only show their assigned pending requests
     if (req.user.isVerifier && !req.user.isAdmin) {
-      query['assignedVerifiers.verifierId'] = req.user._id;
-      query['assignedVerifiers.verdict'] = 'pending';
+      query.assignedVerifiers = {
+        $elemMatch: {
+          verifierId: req.user._id,
+          verdict: 'pending'
+        }
+      };
     }
 
     const pendingRequests = await VerificationRequest.find(query)
       .populate('documentId', 'documentName documentType metadata fileUrl')
       .populate('userId', 'fullName did')
+      .populate('assignedVerifiers.verifierId', 'fullName email')
       .sort({ createdAt: -1 });
 
     res.json({ requests: pendingRequests });

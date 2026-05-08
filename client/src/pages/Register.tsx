@@ -7,7 +7,9 @@ const Register: React.FC = () => {
   const [formData, setFormData] = useState({
     fullName: '',
     email: '',
+    alternateEmail: '',
     mobileNumber: '',
+    alternateMobile: '',
     aadharNumber: '',
     dateOfBirth: '',
     password: '',
@@ -65,14 +67,37 @@ const Register: React.FC = () => {
           </div>
           
           <div style={styles.formGroup}>
-            <label style={styles.label}>Email</label>
+            <label style={styles.label}>Email <span style={styles.optional}>(optional)</span></label>
             <input
               type="email"
               name="email"
               value={formData.email}
               onChange={handleChange}
               style={styles.input}
-              required
+              placeholder="your@email.com (optional)"
+            />
+          </div>
+
+          {/* Recovery callout */}
+          <div style={styles.callout}>
+            <span style={styles.calloutIcon}>🔒</span>
+            <div>
+              <strong style={styles.calloutTitle}>Protect yourself if your phone is stolen</strong>
+              <p style={styles.calloutText}>
+                Adding an alternate mobile or email lets you block your SIM and get a new one in <strong>~30 minutes</strong> — instead of 2–3 days — through our telecom partners. Highly recommended!
+              </p>
+            </div>
+          </div>
+
+          <div style={styles.formGroup}>
+            <label style={styles.label}>Alternate Email <span style={styles.optional}>(for SIM recovery)</span></label>
+            <input
+              type="email"
+              name="alternateEmail"
+              value={formData.alternateEmail}
+              onChange={handleChange}
+              style={styles.input}
+              placeholder="backup@email.com"
             />
           </div>
           
@@ -88,6 +113,18 @@ const Register: React.FC = () => {
             />
           </div>
           
+          <div style={styles.formGroup}>
+            <label style={styles.label}>Alternate Mobile <span style={styles.optional}>(for SIM recovery)</span></label>
+            <input
+              type="tel"
+              name="alternateMobile"
+              value={formData.alternateMobile}
+              onChange={handleChange}
+              style={styles.input}
+              placeholder="Optional backup phone number"
+            />
+          </div>
+
           <div style={styles.formGroup}>
             <label style={styles.label}>Aadhar Number</label>
             <input
@@ -223,6 +260,38 @@ const styles = {
     color: '#667eea',
     textDecoration: 'none',
     fontWeight: 'bold',
+  },
+  optional: {
+    color: '#888',
+    fontWeight: 'normal',
+    fontSize: '0.8rem',
+  },
+  callout: {
+    display: 'flex',
+    gap: '0.75rem',
+    alignItems: 'flex-start',
+    backgroundColor: '#eef2ff',
+    border: '1px solid #c7d2fe',
+    borderRadius: '8px',
+    padding: '0.85rem 1rem',
+    marginTop: '0.25rem',
+  },
+  calloutIcon: {
+    fontSize: '1.2rem',
+    flexShrink: 0 as const,
+    marginTop: '0.1rem',
+  },
+  calloutTitle: {
+    color: '#3730a3',
+    fontSize: '0.85rem',
+    display: 'block',
+    marginBottom: '0.25rem',
+  },
+  calloutText: {
+    color: '#4338ca',
+    fontSize: '0.8rem',
+    margin: 0,
+    lineHeight: 1.5,
   },
 };
 

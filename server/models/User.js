@@ -21,8 +21,18 @@ const userSchema = new mongoose.Schema({
   },
   email: {
     type: String,
-    required: true,
-    unique: true
+    required: false,
+    unique: true,
+    sparse: true,  // allows multiple null values in unique index
+    default: null
+  },
+  alternateMobile: {
+    type: String,
+    default: null
+  },
+  alternateEmail: {
+    type: String,
+    default: null
   },
   password: {
     type: String,
@@ -47,6 +57,18 @@ const userSchema = new mongoose.Schema({
   twoFactorEnabled: {
     type: Boolean,
     default: false
+  },
+  smsOtpCode: {
+    type: String,
+    default: null
+  },
+  smsOtpExpires: {
+    type: Date,
+    default: null
+  },
+  smsMfaEnabled: {
+    type: Boolean,
+    default: true
   },
   isAdmin: {
     type: Boolean,

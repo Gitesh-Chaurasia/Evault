@@ -16,6 +16,7 @@ const verificationRoutes = require('./routes/verification');
 const adminRoutes = require('./routes/admin');
 const accessHistoryRoutes = require('./routes/accessHistory');
 const queryRoutes = require('./routes/query');
+const telecomRoutes = require('./routes/telecom');
 
 const app = express();
 const httpServer = createServer(app);
@@ -34,15 +35,17 @@ app.use(morgan('combined'));
 // Rate limiting
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100 // limit each IP to 100 requests per windowMs
+  max: 500 // limit each IP to 500 requests per windowMs
 });
 app.use(limiter);
 
-// CORS - Allow both user portal (3000) and admin portal (3001)
+// CORS - Allow user portal (3000), admin portal (3001), and telecom app (3002)
 app.use(cors({
   origin: [
     "http://localhost:3000",
-    "http://localhost:3001"
+    "http://localhost:3001",
+    "http://localhost:3002",
+    "http://localhost:3003"
   ],
   credentials: true
 }));
@@ -76,6 +79,7 @@ app.use('/api/verification', verificationRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/access-history', accessHistoryRoutes);
 app.use('/api/query', queryRoutes);
+app.use('/api/telecom', telecomRoutes);
 
 // Socket.io connection handling
 io.on('connection', (socket) => {
